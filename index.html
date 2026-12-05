@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CG Compare — S V T V P &amp; Associates LLP</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="icon.png">
+<script src="jspdf.umd.min.js"></script>
+<script src="engine.js"></script>
+<script src="web-api.js"></script>
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:500;src:url(fonts/inter-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;src:url(fonts/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Playfair Display';font-weight:600;src:url(fonts/playfair-display-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Playfair Display';font-weight:700;src:url(fonts/playfair-display-latin-700-normal.woff2) format('woff2')}
+.bar{display:flex;align-items:center;gap:10px;font-size:12.5px;margin-top:8px;flex-wrap:wrap}
+.bar code{background:rgba(255,255,255,.12);padding:3px 8px;border-radius:4px;font-family:inherit}
+.bar button{background:transparent;color:var(--gold);border:1px solid var(--gold);border-radius:4px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer}
+a{color:var(--navy)}
+.tile b,h2{font-variant-numeric:lining-nums}
+:root{--navy:#0d1b2a;--gold:#c9a84c;--cream:#faf7f0;--ink:#1e2228;--muted:#6e737d;--line:#e6dfcf;--ok:#2f6b3a;--warn:#8a5a00}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--cream);font-size:14px}
+header{background:var(--navy);color:#fff;padding:18px 28px;border-bottom:3px solid var(--gold)}
+header h1{font-family:'Playfair Display',serif;color:var(--gold);margin:0;font-size:22px;letter-spacing:.5px}
+header p{margin:4px 0 0;font-size:12px;opacity:.85}
+main{max-width:1180px;margin:0 auto;padding:22px;display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:22px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px}
+h2{font-family:'Playfair Display',serif;color:var(--navy);font-size:17px;margin:0 0 12px}
+h3{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--gold);margin:18px 0 8px;font-weight:600;border-bottom:1px solid var(--line);padding-bottom:4px}
+h3:first-of-type{margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.full{grid-column:1/-1}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;font-weight:500}
+input,select{width:100%;padding:8px 9px;border:1px solid #d8d2c2;border-radius:5px;font:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px;border-color:var(--gold)}
+.seg{display:flex;border:1px solid #d8d2c2;border-radius:5px;overflow:hidden}
+.seg button{flex:1;padding:8px 4px;border:0;background:#fff;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+.seg button.on{background:var(--navy);color:#fff}
+.btn{background:var(--navy);color:#fff;border:0;border-radius:5px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.gold{background:var(--gold);color:var(--navy)}
+.btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+.btn:disabled{opacity:.5;cursor:default}
+.imp{display:grid;grid-template-columns:1fr 1fr 30px;gap:6px;margin-bottom:6px}
+.x{border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer}
+.hint{font-size:11.5px;color:var(--muted);margin-top:3px}
+.hidden{display:none!important}
+.err{background:#fbeaea;color:#8b1e1e;border:1px solid #efc7c7;padding:10px;border-radius:5px;margin-top:12px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+@media(max-width:600px){.sum{grid-template-columns:1fr}}
+.tile{border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--cream)}
+.tile.win{border:2px solid var(--gold);background:#fff8e6}
+.tile small{display:block;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+.tile b{display:block;font-family:'Playfair Display',serif;font-size:22px;color:var(--navy);margin:4px 0}
+.tile span{font-size:12px}
+.verdict{border-left:3px solid var(--gold);padding:8px 12px;background:var(--cream);margin-bottom:14px;font-size:13px;color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:14px}
+th{background:var(--navy);color:#fff;text-align:right;padding:7px 8px;font-weight:600;font-size:12px}
+th:first-child,td:first-child{text-align:left}
+td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+tr.b td{font-weight:600;background:var(--cream)}
+.notes li{font-size:12.5px;margin-bottom:5px}
+.notes li.w{color:var(--warn)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+.mail{border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:14px;background:var(--cream)}
+.mail textarea{width:100%;min-height:120px;padding:8px;border:1px solid #d8d2c2;border-radius:5px;font:inherit;font-size:13px}
+.msg{font-size:12.5px;margin-top:8px}
+.msg.ok{color:var(--ok)}.msg.bad{color:#8b1e1e}
+#histBody th,#histBody td{text-align:left}
+.empty{color:var(--muted);text-align:center;padding:60px 20px}
+.empty b{font-family:'Playfair Display',serif;color:var(--navy);font-size:18px;display:block;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Capital Gains — Old vs New Law Comparison</h1>
+  <p>S V T V P &amp; Associates LLP · Direct Tax · Pre-23.07.2024 (indexation) vs post-23.07.2024 provisions · Income-tax Act, 1961 / 2025 by date of transfer</p>
+  <div class="bar">Computations are kept in this browser only — nothing is sent to any server.<button id="expBtn" type="button">Export backup</button><button id="impBtn" type="button">Import backup</button><input type="file" id="impFile" accept=".json,application/json" hidden><span id="barMsg"></span></div>
+</header>
+<main>
+<form class="card" id="f" autocomplete="off">
+  <h2>Inputs</h2>
+  <h3>Client</h3>
+  <div class="grid">
+    <div class="full"><label>Client name</label><input id="cname" placeholder="e.g. Mr. R. Kumar"></div>
+    <div><label>PAN (optional)</label><input id="cpan" maxlength="10" style="text-transform:uppercase"></div>
+    <div><label>Client email</label><input id="cemail" type="email" placeholder="client@example.com"></div>
+    <div class="full"><label>Our reference (optional)</label><input id="cref" placeholder="e.g. SVTVP/DT/CG/2026-27/014"></div>
+  </div>
+
+  <h3>Assessee</h3>
+  <div class="grid">
+    <div><label>Status</label><div class="seg" data-k="status"><button type="button" data-v="individual" class="on">Individual</button><button type="button" data-v="huf">HUF</button></div></div>
+    <div><label>Residential status</label><div class="seg" data-k="residency"><button type="button" data-v="resident" class="on">Resident</button><button type="button" data-v="nonresident">Non-resident</button></div></div>
+    <div><label>Slab regime (for other income)</label><div class="seg" data-k="slabRegime"><button type="button" data-v="new" class="on">New</button><button type="button" data-v="old">Old</button></div></div>
+    <div id="ageW"><label>Age (old regime)</label><select id="age"><option value="below60">Below 60</option><option value="60to79">60 to 79</option><option value="80plus">80 and above</option></select></div>
+    <div class="full"><label>Other taxable income (after deductions), Rs.</label><input id="otherIncome" inputmode="numeric" placeholder="0"><div class="hint">Salary, house property, business, interest etc. Used for slab, rebate and surcharge. Leave 0 if not known.</div></div>
+    <div class="full" id="sfW"><label><input type="checkbox" id="applyShortfall" style="width:auto;margin-right:6px">Adjust basic exemption shortfall against CG (residents only)</label><div class="hint">Tick only when the client's other income is known. Off = conservative tax figure.</div></div>
+  </div>
+
+  <h3>Asset</h3>
+  <div class="grid">
+    <div class="full"><label>Asset type</label><select id="asset">
+      <option value="land_building">Land / building (immovable property)</option>
+      <option value="listed_equity">Listed equity shares / equity MF units (STT paid)</option>
+      <option value="unlisted_shares">Unlisted shares</option>
+      <option value="debt_mf">Debt / specified mutual fund units</option>
+      <option value="listed_other">Listed bonds, debentures, other listed securities</option>
+      <option value="other">Other (gold, jewellery, art, etc.)</option></select></div>
+    <div class="full"><label>Description (optional)</label><input id="assetDesc" placeholder="e.g. Flat No. 4B, Anna Nagar"></div>
+    <div class="full land"><label><input type="checkbox" id="resHouse" style="width:auto;margin-right:6px">Residential house property (for s.54 vs s.54F)</label></div>
+    <div><label>Date of acquisition</label><input id="acqDate" type="date"></div>
+    <div><label>Date of transfer</label><input id="transferDate" type="date"></div>
+  </div>
+
+  <h3>Values (Rs.)</h3>
+  <div class="grid">
+    <div><label>Sale consideration</label><input id="consideration" inputmode="numeric"></div>
+    <div class="land"><label>Stamp duty value on transfer</label><input id="sdv" inputmode="numeric"></div>
+    <div><label>Transfer expenses</label><input id="transferExpenses" inputmode="numeric" placeholder="0"><div class="hint">Brokerage, legal fees.</div></div>
+    <div><label>Cost of acquisition</label><input id="cost" inputmode="numeric"></div>
+    <div class="pre2001"><label>FMV as on 01-04-2001</label><input id="fmv2001" inputmode="numeric"></div>
+    <div class="pre2001 land"><label>SDV as on 01-04-2001</label><input id="sdv2001" inputmode="numeric"><div class="hint">FMV is capped at this value.</div></div>
+    <div class="gf2018"><label>FMV as on 31-01-2018</label><input id="fmv2018" inputmode="numeric"><div class="hint">Grandfathering for equity bought before 01-02-2018.</div></div>
+    <div class="eq"><label>Other s.112A LTCG already in year</label><input id="used112A" inputmode="numeric" placeholder="0"><div class="hint">Reduces the Rs. 1.25 lakh exemption.</div></div>
+  </div>
+
+  <h3>Cost of improvement</h3>
+  <div id="imps"></div>
+  <button type="button" class="btn ghost" id="addImp" style="padding:6px 12px;font-size:13px">+ Add improvement</button>
+  <div class="hint">Improvements before 01-04-2001 are ignored by law.</div>
+
+  <h3>Exemption claimed</h3>
+  <div class="grid">
+    <div><label>Section</label><select id="exSec"><option value="none">None</option><option value="54">s.54 (residential house)</option><option value="54F">s.54F (other asset → house)</option><option value="54EC">s.54EC (bonds)</option></select></div>
+    <div><label>Amount invested</label><input id="exAmt" inputmode="numeric" placeholder="0"></div>
+  </div>
+
+  <div style="margin-top:18px;display:flex;gap:8px"><button class="btn" type="submit">Compute &amp; compare</button><button class="btn ghost" type="button" id="clearBtn">Clear</button></div>
+  <div id="err" class="err hidden"></div>
+</form>
+
+<section class="card" id="out">
+  <div class="empty"><b>No computation yet</b>Fill in the inputs and press <em>Compute &amp; compare</em>. The result shows tax under the old and new provisions and which one applies for the client's residential status. You can then save a one-page PDF summary or the detailed computation, or prepare an email to the client with the PDF attached.</div>
+</section>
+<section class="card" id="hist" style="grid-column:1/-1">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Saved computations</h2>
+  <input id="histQ" placeholder="Search client, PAN, asset, reference" style="max-width:320px"></div>
+  <div class="hint" style="margin:6px 0 10px">Saved automatically whenever you download a PDF or prepare an email — both the summary and detailed PDFs are kept. Stored in this browser on this computer only: clearing browsing data deletes them. Use <b>Export backup</b> regularly, and <b>Import backup</b> to move them to another computer or browser.</div>
+  <div id="histBody"><p class="hint">Loading…</p></div>
+</section>
+</main>
+<script src="renderer.js"></script>
+</body></html>
