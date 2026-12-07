@@ -3,7 +3,7 @@
    Engine version below is printed on every report. */
 (function (root) {
   'use strict';
-  var VERSION = '1.3 (23-Nov-2026)';
+  var VERSION = '1.4 (07-Dec-2026)';
 
   // ---------- Reference data ----------
   // Cost Inflation Index, keyed by FY start year. 2026-27 = 384 (CBDT Notfn 85/2026).
@@ -95,11 +95,14 @@
   }
 
   // Full liability for one set of incomes. parts: {normal, s111A:{amt,rate}, s112:{amt,rate}, s112A:{amt,rate,threshold}}
-  function liability(parts, cfg, input, regime) {
+  // tiActual: when given, total income for thresholds (surcharge band, rebate) — used for the indexed
+  // comparison under s.112 2nd proviso / s.197(3), where income included is always the non-indexed gain.
+  function liability(parts, cfg, input, regime, tiActual) {
     var resident = input.residency === 'resident';
     var normal = Math.max(0, parts.normal);
     var A = parts.s111A || { amt: 0, rate: 0 }, B = parts.s112 || { amt: 0, rate: 0 }, C = parts.s112A || { amt: 0, rate: 0, threshold: 0 };
-    var ti = normal + A.amt + B.amt + C.amt;
+    var tiComputed = normal + A.amt + B.amt + C.amt;
+    var ti = tiActual != null ? tiActual : tiComputed;
     var shortfall = (resident && input.applyShortfall) ? Math.max(0, cfg.bel - normal) : 0;
     var shortUsed = 0;
     // apply shortfall to highest-rate special income first
@@ -112,7 +115,7 @@
     var tNormal = slabTax(normal, cfg.slabs);
     var tA = taxable.A * A.rate, tB = taxable.B * B.rate, tC = taxable.C * C.rate;
     var rebate = 0, rebNote = '';
-    var specialIncome = A.amt + B.amt + C.amt;
+    var specialIncome = (tiActual != null ? ti - normal : A.amt + B.amt + C.amt);
     if (input.status === 'individual' && resident) {
       if (regime === 'new') {
         if (ti <= cfg.rebLimit) { rebate = Math.min(cfg.rebMax, tNormal); }
@@ -127,7 +130,7 @@
     var normalAfterReb = Math.max(0, tNormal - rebate), specialAfterReb = basic - normalAfterReb;
     var surcharge = normalAfterReb * sr + specialAfterReb * srSpecial;
     var cess = (basic + surcharge) * .04;
-    return { ti: ti, normal: normal, shortfallUsed: shortUsed, taxNormal: tNormal, tax111A: tA, tax112: tB, tax112A: tC,
+    return { ti: ti, tiComputed: tiComputed, normal: normal, shortfallUsed: shortUsed, taxNormal: tNormal, tax111A: tA, tax112: tB, tax112A: tC,
       taxable111A: taxable.A, taxable112: taxable.B, taxable112A: taxable.C,
       rebate: rebate, rebNote: rebNote, basic: basic, scRate: sr, scRateSpecial: srSpecial, surcharge: surcharge, cess: cess, total: r0(basic + surcharge + cess) };
   }
@@ -223,6 +226,9 @@
     }
 
     // Build one scenario. law: 'old' | 'new'; variant for land proviso
+    var gfEligible = T >= CUTOFF && resident && land && A < CUTOFF && !deemedST && T > addMonths(A, 24);
+    var actualGain = netCons - costBase - impTotal;
+    var actualTaxable = Math.max(0, actualGain - exemption(actualGain));
     function scenario(law) {
       var hm = holdingMonths(law);
       var lt = !deemedST && T > addMonths(A, hm);
@@ -257,7 +263,9 @@
         var thr = Math.max(0, (law === 'old' ? 100000 : 125000) - n(I.used112A));
         parts.s112A = { amt: sc.taxableGain, rate: rate, threshold: thr }; sc.threshold112A = thr;
       }
-      sc.liab = liability(parts, cfg, I, regime);
+      var tiAct = (law === 'old' && gfEligible) ? otherInc + actualTaxable : null;
+      sc.liab = liability(parts, cfg, I, regime, tiAct);
+      sc.tiBasis = tiAct != null ? 'actual' : 'own';
       sc.cgTax = sc.liab.total - base.total;
       sc.effRate = sc.gain > 0 ? sc.cgTax / sc.gain : 0;
       sc.rateLabel = kind === 'slab' ? 'Slab rates (' + (regime === 'new' ? S('newReg') + ' regime' : 'old regime') + ')'
@@ -282,6 +290,14 @@
       payable = oldBetter ? oldS : newS;
       verdict = 'Resident ' + (I.status === 'huf' ? 'HUF' : 'individual') + ' transferring land/building acquired before 23-07-2024: tax is the lower of 12.5% without indexation and 20% with indexation (proviso to ' + S('ltcg') + '). ' +
         (oldS.cgTax === newS.cgTax ? 'Both options give the same tax.' : (oldBetter ? '20% with indexation' : '12.5% without indexation') + ' is lower by Rs. ' + inr(Math.abs(oldS.cgTax - newS.cgTax)) + '.');
+      notes.push('Indexation is used only to cap the tax (' + (act === 2025 ? 's.197(3)' : 'second proviso to s.112(1)(a)') + '). The capital gain included in total income is the non-indexed figure (Rs. ' + inr(r0(actualTaxable)) + ' after exemption); surcharge and rebate are therefore determined on actual total income in both computations.');
+      if (exSec !== 'none' && exAmt > 0) notes.push('Exemption u/' + exLabel + ' is applied separately in each computation on that computation\'s own gain' + (exSec === '54F' ? ' (for s.54F the proportionate exemption therefore differs between the two; the ITR utility is reported to use a single figure for both — review before filing).' : '.'));
+      if (actualTaxable > 0 && oldS.cgTax < newS.cgTax) {
+        var nilInv = Math.max(0, oldS.gain), fullInv = Math.max(0, actualGain);
+        var bond = function (x) { return Math.ceil(x / 10000) * 10000; };
+        notes.push('Although tax is computed on the indexed basis, LTCG of Rs. ' + inr(r0(actualTaxable)) + ' remains part of total income and can affect the rebate on other income, the surcharge band and other income-linked thresholds. ' +
+          (land ? 'Investment needed (' + (resHouse ? 's.54/54EC' : 's.54EC') + ') to bring tax on this gain to nil under the cap: Rs. ' + inr(r0(nilInv)) + (exSec === '54EC' || exSec === 'none' ? ' (Rs. ' + inr(bond(nilInv)) + ' in Rs. 10,000 bond units)' : '') + '; to exempt the gain fully from total income: Rs. ' + inr(r0(fullInv)) + (exSec === '54EC' || exSec === 'none' ? ' (Rs. ' + inr(bond(fullInv)) + ' in bond units; s.54EC capped at Rs. 50 lakh)' : '') + '.' : ''));
+      }
       if (oldS.gain < 0 && newS.gain > 0) notes.push('Indexed computation results in a loss; such loss cannot be set off or carried forward — only the tax comparison benefit is available.');
     } else {
       newS.status = 'Applicable';
