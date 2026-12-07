@@ -3,7 +3,7 @@
    Engine version below is printed on every report. */
 (function (root) {
   'use strict';
-  var VERSION = '1.4 (07-Dec-2026)';
+  var VERSION = '1.4.1 (07-Dec-2026)';
 
   // ---------- Reference data ----------
   // Cost Inflation Index, keyed by FY start year. 2026-27 = 384 (CBDT Notfn 85/2026).
@@ -212,7 +212,8 @@
       if (exSec === '54F') return netCons <= 0 ? 0 : Math.min(gain, gain * Math.min(exAmt, 1e8) / netCons);
       return 0;
     }
-    var exLabel = exSec === 'none' ? '' : (exSec === '54' ? S('s54') : exSec === '54F' ? S('s54F') : S('s54EC'));
+    var exKey = exSec === '54' ? 's54' : exSec === '54F' ? 's54F' : 's54EC';
+    var exLabel = exSec === 'none' ? '' : (act === 2025 ? 's.' + SEC[exKey][1] + ' (erstwhile s.' + SEC[exKey][0] + ')' : S(exKey));
 
     var deemedST = asset === 'debt_mf' && A >= '2023-04-01';
     var held = monthsHeld(A, T);
@@ -447,7 +448,7 @@
       doc.rect(M, y, W - 2 * M, 22, 'FD');
       var bw = (W - 2 * M) / 3, gf = R.grandfather;
       [['Old law - tax on ' + R.term.abbr, O.cgTax, O.status], ['New law - tax on ' + R.term.abbr, N.cgTax, N.status],
-        [gf ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, gf ? R.saving : R.payableTax, gf ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : 'As per applicable law']]
+        ['Tax payable on ' + R.term.abbr, R.payableTax, gf ? (R.saving ? 'Lower option (' + (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') + ') saves Rs. ' + inr(R.saving) : 'Both options give the same tax') : 'As per applicable law']]
         .forEach(function (b, k) {
           var x = M + bw * k + 4;
           doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor.apply(doc, GREY); doc.text(b[0].toUpperCase(), x, y + 5.5);
@@ -512,7 +513,7 @@
     doc.rect(M, y, W - 2 * M, 24, 'FD');
     var bw = (W - 2 * M) / 3;
     [['Old law - tax on ' + R.term.abbr, R.old.cgTax, R.old.status], ['New law - tax on ' + R.term.abbr, R.new.cgTax, R.new.status],
-      [R.grandfather ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, R.grandfather ? R.saving : R.payableTax, R.grandfather ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : 'As per applicable law']]
+      ['Tax payable on ' + R.term.abbr, R.payableTax, R.grandfather ? (R.saving ? 'Lower option (' + (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') + ') saves Rs. ' + inr(R.saving) : 'Both options give the same tax') : 'As per applicable law']]
       .forEach(function (b, i) {
         var x = M + bw * i + 4;
         doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor.apply(doc, GREY); doc.text(b[0].toUpperCase(), x, y + 6);

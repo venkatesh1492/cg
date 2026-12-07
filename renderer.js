@@ -78,7 +78,7 @@
     var tiles = [
       ['Old law · tax on ' + R.term.abbr, O.cgTax, O.status, R.payable === 'old'],
       ['New law · tax on ' + R.term.abbr, N.cgTax, N.status, R.payable === 'new'],
-      [gf ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, gf ? R.saving : R.payableTax, gf ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : R.yearLabel, false]
+      ['Tax payable on ' + R.term.abbr, R.payableTax, gf ? (R.saving ? 'Lower option: ' + (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') + ' · saves ₹ ' + E.inr(R.saving) : 'Both options give the same tax') : R.yearLabel, false]
     ];
     var h = '<h2>Result — ' + esc(R.yearLabel) + ' · ' + esc(R.actLabel) + '</h2><div class="sum">' +
       tiles.map(function (t) { return '<div class="tile' + (t[3] ? ' win' : '') + '"><small>' + t[0] + '</small><b>₹ ' + E.inr(t[1]) + '</b><span>' + esc(t[2]) + '</span></div>'; }).join('') + '</div>' +
