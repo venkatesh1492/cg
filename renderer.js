@@ -26,7 +26,13 @@
     });
   });
   function toggle() {
-    var a = $('asset').value, acq = $('acqDate').value;
+    var a = $('asset').value.split(':')[0], kind = $('asset').value.split(':')[1] || '', acq = $('acqDate').value;
+    var allowed = a !== 'land_building' ? ['none', '54F'] : kind === 'res_house' ? ['none', '54', '54EC'] : ['none', '54F', '54EC'];
+    Array.prototype.forEach.call($('exSec').options, function (o) { o.disabled = allowed.indexOf(o.value) < 0; o.hidden = o.disabled; });
+    if (allowed.indexOf($('exSec').value) < 0) $('exSec').value = 'none';
+    $('exHint').textContent = a !== 'land_building' ? 's.54F / s.86: invest the entire net consideration in a residential house for full exemption (otherwise proportionate).'
+      : kind === 'res_house' ? 'Residential house sold: under s.54 / s.82 (new house) or s.54EC / s.85 (bonds, max Rs. 50 lakh), investing the capital gain is enough.'
+      : 'Land / other building sold: s.54F / s.86 (new house) needs the entire net consideration invested for full exemption; s.54EC / s.85 (bonds, max Rs. 50 lakh) needs only the capital gain.';
     document.querySelectorAll('.land').forEach(function (el) { el.classList.toggle('hidden', a !== 'land_building'); });
     document.querySelectorAll('.eq').forEach(function (el) { el.classList.toggle('hidden', a !== 'listed_equity'); });
     document.querySelectorAll('.gf2018').forEach(function (el) { el.classList.toggle('hidden', !(a === 'listed_equity' && acq && acq < '2018-02-01')); });
@@ -58,7 +64,7 @@
       client: { name: $('cname').value.trim(), pan: $('cpan').value.trim().toUpperCase(), email: $('cemail').value.trim(), ref: $('cref').value.trim() },
       status: state.status, residency: state.residency, slabRegime: state.slabRegime, age: $('age').value,
       otherIncome: num('otherIncome'), applyShortfall: $('applyShortfall').checked,
-      asset: $('asset').value, assetDesc: $('assetDesc').value.trim(), residentialHouse: $('resHouse').checked,
+      asset: $('asset').value.split(':')[0], landKind: $('asset').value.split(':')[1] || '', assetDesc: $('assetDesc').value.trim(), residentialHouse: $('asset').value === 'land_building:res_house',
       acqDate: $('acqDate').value, transferDate: $('transferDate').value,
       consideration: num('consideration'), sdv: num('sdv'), transferExpenses: num('transferExpenses'), cost: num('cost'),
       fmv2001: num('fmv2001'), sdv2001: num('sdv2001'), fmv2018: num('fmv2018'), used112A: num('used112A'),
@@ -233,7 +239,7 @@
     setSeg('status', I.status); setSeg('residency', I.residency); setSeg('slabRegime', I.slabRegime);
     $('age').value = I.age || 'below60'; $('applyShortfall').checked = !!I.applyShortfall;
     ['otherIncome', 'consideration', 'sdv', 'transferExpenses', 'cost', 'fmv2001', 'sdv2001', 'fmv2018', 'used112A'].forEach(function (k) { $(k).value = I[k] ? I[k] : ''; });
-    $('asset').value = I.asset; $('assetDesc').value = I.assetDesc || ''; $('resHouse').checked = !!I.residentialHouse;
+    $('asset').value = I.asset === 'land_building' ? 'land_building:' + (I.landKind || (I.residentialHouse ? 'res_house' : 'land')) : I.asset; $('assetDesc').value = I.assetDesc || '';
     $('acqDate').value = I.acqDate; $('transferDate').value = I.transferDate;
     $('imps').innerHTML = ''; (I.improvements || []).forEach(function (x) { addImp(String(x.fy), x.amount); });
     $('exSec').value = (I.exemption || {}).section || 'none'; $('exAmt').value = (I.exemption || {}).amount || '';

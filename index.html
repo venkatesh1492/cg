@@ -105,14 +105,15 @@ tr.b td{font-weight:600;background:var(--cream)}
   <h3>Asset</h3>
   <div class="grid">
     <div class="full"><label>Asset type</label><select id="asset">
-      <option value="land_building">Land / building (immovable property)</option>
+      <option value="land_building:land">Land (plot)</option>
+      <option value="land_building:res_house">Residential house property</option>
+      <option value="land_building:building">Building (other than residential house)</option>
       <option value="listed_equity">Listed equity shares / equity MF units (STT paid)</option>
       <option value="unlisted_shares">Unlisted shares</option>
       <option value="debt_mf">Debt / specified mutual fund units</option>
       <option value="listed_other">Listed bonds, debentures, other listed securities</option>
       <option value="other">Other (gold, jewellery, art, etc.)</option></select></div>
     <div class="full"><label>Description (optional)</label><input id="assetDesc" placeholder="e.g. Flat No. 4B, Anna Nagar"></div>
-    <div class="full land"><label><input type="checkbox" id="resHouse" style="width:auto;margin-right:6px">Residential house property (for s.54 vs s.54F)</label></div>
     <div><label>Date of acquisition</label><input id="acqDate" type="date"></div>
     <div><label>Date of transfer</label><input id="transferDate" type="date"></div>
   </div>
@@ -138,6 +139,7 @@ tr.b td{font-weight:600;background:var(--cream)}
   <div class="grid">
     <div><label>Section (1961 Act / 2025 Act)</label><select id="exSec"><option value="none">None</option><option value="54">s.54 / s.82 (residential house)</option><option value="54F">s.54F / s.86 (other asset → house)</option><option value="54EC">s.54EC / s.85 (bonds)</option></select></div>
     <div><label>Amount invested</label><input id="exAmt" inputmode="numeric" placeholder="0"></div>
+    <div class="full hint" id="exHint"></div>
   </div>
 
   <div style="margin-top:18px;display:flex;gap:8px"><button class="btn" type="submit">Compute &amp; compare</button><button class="btn ghost" type="button" id="clearBtn">Clear</button></div>

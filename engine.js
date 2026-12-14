@@ -3,7 +3,7 @@
    Engine version below is printed on every report. */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.1 (07-Dec-2026)';
+  var VERSION = '1.3.2 (14-Dec-2026)';
 
   // ---------- Reference data ----------
   // Cost Inflation Index, keyed by FY start year. 2026-27 = 384 (CBDT Notfn 85/2026).
@@ -136,6 +136,12 @@
   function compute(input) {
     var warnings = [], notes = [];
     var I = JSON.parse(JSON.stringify(input || {}));
+    // Immovable property sub-type: land / residential house / other building. Drives s.54 vs s.54F.
+    var LAND_KINDS = { land: 'Land (plot)', res_house: 'Residential house property', building: 'Building (other than residential house)' };
+    if (I.asset === 'land_building') {
+      if (!LAND_KINDS[I.landKind]) I.landKind = I.residentialHouse ? 'res_house' : 'land';
+      I.residentialHouse = I.landKind === 'res_house';
+    }
     ['acqDate', 'transferDate'].forEach(function (k) { if (!/^\d{4}-\d{2}-\d{2}$/.test(I[k] || '')) throw new Error('Enter a valid ' + (k === 'acqDate' ? 'date of acquisition' : 'date of transfer') + '.'); });
     if (!ASSETS[I.asset]) throw new Error('Choose the asset type.');
     if (I.status !== 'individual' && I.status !== 'huf') throw new Error('This calculator covers individuals and HUFs only.');
@@ -294,6 +300,14 @@
         : 'The indexation option (grandfathering) is restricted to land/building held by resident individuals/HUFs.';
       verdict = 'Transfer on/after 23-07-2024: the amended provisions apply. ' + why;
     }
+    if (exSec !== 'none' && payable.longTerm) {
+      var fullNeed = exSec === '54F' ? netCons : Math.max(0, payable.gain);
+      if (exSec === '54EC') fullNeed = Math.min(fullNeed, 5e6);
+      notes.push('Investment needed for full exemption u/' + exLabel + ': Rs. ' + inr(r0(fullNeed)) +
+        (exSec === '54F' ? ' (the entire net consideration — the exemption is proportionate to the amount invested)' : ' (the capital gain' + (exSec === '54EC' ? ', subject to the Rs. 50 lakh limit' : '') + ')') +
+        ', as per the ' + (payable.law === 'old' ? 'old-law (indexed)' : 'new-law') + ' computation applied. Amount invested: Rs. ' + inr(exAmt) + '.');
+      if (exSec === '54F') notes.push('Section 54F (' + exLabel + ') is available only if, on the date of transfer, the assessee does not own more than one residential house other than the new house; confirm before claiming.');
+    }
     if (deemedST) notes.push('Units of a specified mutual fund acquired on/after 01-04-2023 are deemed short-term regardless of holding period (' + S('smf') + '); taxed at slab rates.');
     if (asset === 'unlisted_shares' && !resident) notes.push('Non-resident, unlisted shares: computed without the foreign-currency (first proviso to ' + S('compute') + ') and indexation benefit. Review whether the foreign-currency computation is more beneficial where shares were bought with foreign exchange.');
     if (!resident) notes.push('Non-resident: basic exemption shortfall cannot be adjusted against special-rate capital gains, and rebate u/' + S('rebate') + ' is not available. The buyer must deduct tax at source on the capital gain under s.195 of the 1961 Act / the corresponding provision of the 2025 Act; consider a lower-deduction certificate.');
@@ -316,7 +330,7 @@
       engine: VERSION, input: I, act: act, fy: fyT,
       yearLabel: fyT >= 2026 ? 'Tax Year ' + fyLabel(fyT) : 'FY ' + fyLabel(fyT) + ' (AY ' + fyLabel(fyT + 1) + ')',
       actLabel: act === 2025 ? 'Income-tax Act, 2025' : 'Income-tax Act, 1961',
-      assetLabel: ASSETS[asset], monthsHeld: held, costBase: costBase, costNote: costNote, impTotal: impTotal,
+      assetLabel: asset === 'land_building' ? LAND_KINDS[I.landKind] : ASSETS[asset], monthsHeld: held, costBase: costBase, costNote: costNote, impTotal: impTotal,
       exemptionLabel: exLabel, slabRegimeLabel: regime === 'new' ? 'New regime (' + S('newReg') + ')' : 'Old regime',
       baseTax: base.total, old: oldS, new: newS, payable: payable.law, payableTax: payable.cgTax,
       saving: Math.abs(oldS.cgTax - newS.cgTax), grandfather: grandfather, verdict: verdict,
