@@ -3,7 +3,7 @@
    Engine version below is printed on every report. */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.4 (15-Dec-2026)';
+  var VERSION = '1.3.5 (15-Dec-2026)';
 
   // ---------- Reference data ----------
   // Cost Inflation Index, keyed by FY start year. 2026-27 = 384 (CBDT Notfn 85/2026).
@@ -290,6 +290,7 @@
     var transferNew = T >= CUTOFF;
     var grandfather = transferNew && resident && land && A < CUTOFF && newS.longTerm && oldS.longTerm;
     var tds = Math.max(0, r0(n(I.tds)));
+    var single = !resident && T >= CUTOFF; // non-resident: no indexation option, old law not computed
     var payable, verdict;
     if (!transferNew) {
       oldS.status = 'Applicable'; newS.status = 'Reference only — not in force on date of transfer';
@@ -310,7 +311,8 @@
         : land && A >= CUTOFF ? 'Asset acquired on/after 23-07-2024; indexation option not available.'
         : land ? 'Indexation option not applicable on these facts.'
         : 'The indexation option (grandfathering) is restricted to land/building held by resident individuals/HUFs.';
-      verdict = 'Transfer on/after 23-07-2024: the amended provisions apply. ' + why;
+      verdict = single ? 'Non-resident, transfer on/after 23-07-2024: computed under the amended provisions only (12.5% without indexation for long-term gains). The indexation option is not available to non-residents, so no old-law computation is made.'
+        : 'Transfer on/after 23-07-2024: the amended provisions apply. ' + why;
     }
     if (exSec !== 'none' && payable.longTerm) {
       var G = Math.max(0, payable.gain), basis = ', as per the ' + (payable.law === 'old' ? 'old-law (indexed)' : 'new-law') + ' computation applied';
@@ -328,7 +330,7 @@
     if (deemedST) notes.push('Units of a specified mutual fund acquired on/after 01-04-2023 are deemed short-term regardless of holding period (' + S('smf') + '); taxed at slab rates.');
     if (asset === 'unlisted_shares' && !resident) notes.push('Non-resident, unlisted shares: computed without the foreign-currency (first proviso to ' + S('compute') + ') and indexation benefit. Review whether the foreign-currency computation is more beneficial where shares were bought with foreign exchange.');
     if (!resident) notes.push('Non-resident: basic exemption shortfall cannot be adjusted against special-rate capital gains, and rebate u/' + S('rebate') + ' is not available. The buyer must deduct tax at source on the capital gain under s.195 of the 1961 Act / the corresponding provision of the 2025 Act; consider a lower-deduction certificate.');
-    if (oldS.longTerm !== newS.longTerm) notes.push('Holding period changed: ' + held + ' months held — ' + (newS.longTerm ? 'long-term' : 'short-term') + ' under the new law (' + newS.holdingMonths + ' months) but ' + (oldS.longTerm ? 'long-term' : 'short-term') + ' under the old law (' + oldS.holdingMonths + ' months).');
+    if (!single && oldS.longTerm !== newS.longTerm) notes.push('Holding period changed: ' + held + ' months held — ' + (newS.longTerm ? 'long-term' : 'short-term') + ' under the new law (' + newS.holdingMonths + ' months) but ' + (oldS.longTerm ? 'long-term' : 'short-term') + ' under the old law (' + oldS.holdingMonths + ' months).');
     if (fvcNote) notes.push(fvcNote);
     if (resident && !I.applyShortfall) notes.push('Basic exemption shortfall has NOT been adjusted against the capital gain (option not selected). If the client\'s other income is below the basic exemption limit, the actual tax will be lower.');
     if (resident && I.applyShortfall) notes.push('Unexhausted basic exemption limit adjusted against the capital gain, based on the other income furnished.');
@@ -349,7 +351,7 @@
       actLabel: act === 2025 ? 'Income-tax Act, 2025' : 'Income-tax Act, 1961',
       assetLabel: asset === 'land_building' ? LAND_KINDS[I.landKind] : ASSETS[asset], monthsHeld: held, costBase: costBase, costNote: costNote, impTotal: impTotal,
       exemptionLabel: exLabel, exHouseLabel: houseLabel, exBondLabel: bondLabel, exBoth: houseAmt > 0 && bondAmt > 0, slabRegimeLabel: regime === 'new' ? 'New regime (' + S('newReg') + ')' : 'Old regime',
-      tds: tds, netOld: oldS.cgTax - tds, netNew: newS.cgTax - tds, payableNet: payable.cgTax - tds,
+      single: single, tds: tds, netOld: oldS.cgTax - tds, netNew: newS.cgTax - tds, payableNet: payable.cgTax - tds,
       baseTax: base.total, old: oldS, new: newS, payable: payable.law, payableTax: payable.cgTax,
       saving: Math.abs(oldS.cgTax - newS.cgTax), grandfather: grandfather, verdict: verdict,
       warnings: warnings, notes: notes, S: S
@@ -362,6 +364,16 @@
   function fmtDate(s) { var p = s.split('-'); return p[2] + '-' + p[1] + '-' + p[0]; }
 
   function buildPdf(jsPDF, R, opts) {
+    // Non-resident (transfer on/after 23-07-2024): single new-law column
+    function T3(w3, head, rows, o) {
+      if (!R.single) return table(w3, head, rows, o);
+      return table([w3[0] + w3[1], w3[2]], head ? [head[0], 'New law (post-23.07.2024)'] : null, rows.map(function (r) { return [r[0], r[2]]; }), o);
+    }
+    function singleTiles() {
+      var t = [['Tax on ' + R.term.abbr + ' - new law', R.new.cgTax, R.new.rateLabel]];
+      if (R.tds > 0) t.push([R.payableNet < 0 ? 'Refund due after TDS' : 'Net payable after TDS', Math.abs(R.payableNet), 'TDS deducted: Rs. ' + inr(R.tds)]);
+      return t;
+    }
     opts = opts || {};
     var doc = new jsPDF({ unit: 'mm', format: 'a4' });
     var W = 210, M = 16, y = 0;
@@ -438,9 +450,9 @@
       header();
       var c = R.input.client || {}, I = R.input, O = R.old, N = R.new;
       doc.setFont('times', 'bold'); doc.setFontSize(14); doc.setTextColor.apply(doc, NAVY);
-      doc.text('Capital Gains - Summary of Tax Comparison', M, y); y += 5;
+      doc.text(R.single ? 'Capital Gains - Summary of Tax Computation' : 'Capital Gains - Summary of Tax Comparison', M, y); y += 5;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.3); doc.setTextColor.apply(doc, GREY);
-      doc.text('Old (pre-23.07.2024) vs new (post-23.07.2024) provisions  |  ' + R.yearLabel + '  |  ' + R.actLabel, M, y); y += 5;
+      doc.text((R.single ? 'Non-resident - new (post-23.07.2024) provisions' : 'Old (pre-23.07.2024) vs new (post-23.07.2024) provisions') + '  |  ' + R.yearLabel + '  |  ' + R.actLabel, M, y); y += 5;
       // two-column client block
       var half = (W - 2 * M) / 2;
       var rowsInfo = [
@@ -463,10 +475,11 @@
       // tiles
       doc.setFillColor.apply(doc, CREAM); doc.setDrawColor.apply(doc, GOLD); doc.setLineWidth(.5);
       doc.rect(M, y, W - 2 * M, 22, 'FD');
-      var bw = (W - 2 * M) / 3, gf = R.grandfather;
-      [['Old law - tax on ' + R.term.abbr, O.cgTax, O.status], ['New law - tax on ' + R.term.abbr, N.cgTax, N.status],
-        [gf ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, gf ? R.saving : R.payableTax, gf ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : 'As per applicable law']]
-        .forEach(function (b, k) {
+      var gf = R.grandfather;
+      var TL = R.single ? singleTiles() : [['Old law - tax on ' + R.term.abbr, O.cgTax, O.status], ['New law - tax on ' + R.term.abbr, N.cgTax, N.status],
+        [gf ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, gf ? R.saving : R.payableTax, gf ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : 'As per applicable law']];
+      var bw = (W - 2 * M) / TL.length;
+      TL.forEach(function (b, k) {
           var x = M + bw * k + 4;
           doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor.apply(doc, GREY); doc.text(b[0].toUpperCase(), x, y + 5.5);
           doc.setFont('times', 'bold'); doc.setFontSize(15); doc.setTextColor.apply(doc, NAVY); doc.text('Rs. ' + inr(b[1]), x, y + 12.5);
@@ -476,7 +489,7 @@
       para(R.verdict + (R.tds > 0 ? ' After TDS of Rs. ' + inr(R.tds) + ': ' + netLabel(R.payableNet) + '.' : ''), 8.5, NAVY); y += 1;
       function cost(s) { return s.indexed ? rs(-r0(s.indexedCost)) + ' (CII ' + s.ciiAcq + '/' + s.ciiT + ')' : rs(-r0(R.costBase)); }
       function imp(s) { return rs(-r0(s.impUsed != null ? s.impUsed : R.impTotal)); }
-      table([70, 54, 54], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], [
+      T3([70, 54, 54], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], [
         ['Nature of gain (' + R.monthsHeld + ' months held)', O.nature, N.nature],
         ['Net sale consideration', rs(O.netCons), rs(N.netCons)],
         ['Cost of acquisition', cost(O), cost(N)],
@@ -514,7 +527,7 @@
     doc.setFont('times', 'bold'); doc.setFontSize(15); doc.setTextColor.apply(doc, NAVY);
     doc.text('Capital Gains Computation', M, y); y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor.apply(doc, GREY);
-    doc.text('Comparison of old (pre-23.07.2024) and new (post-23.07.2024) provisions  |  ' + R.yearLabel + '  |  ' + R.actLabel, M, y); y += 7;
+    doc.text((R.single ? 'Non-resident - computed under the new (post-23.07.2024) provisions' : 'Comparison of old (pre-23.07.2024) and new (post-23.07.2024) provisions') + '  |  ' + R.yearLabel + '  |  ' + R.actLabel, M, y); y += 7;
 
     var I = R.input;
     table([45, 133], null, [
@@ -530,10 +543,10 @@
     need(30);
     doc.setFillColor.apply(doc, CREAM); doc.setDrawColor.apply(doc, GOLD); doc.setLineWidth(.5);
     doc.rect(M, y, W - 2 * M, 24, 'FD');
-    var bw = (W - 2 * M) / 3;
-    [['Old law - tax on ' + R.term.abbr, R.old.cgTax, R.old.status], ['New law - tax on ' + R.term.abbr, R.new.cgTax, R.new.status],
-      [R.grandfather ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, R.grandfather ? R.saving : R.payableTax, R.grandfather ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : 'As per applicable law']]
-      .forEach(function (b, i) {
+    var TL = R.single ? singleTiles() : [['Old law - tax on ' + R.term.abbr, R.old.cgTax, R.old.status], ['New law - tax on ' + R.term.abbr, R.new.cgTax, R.new.status],
+      [R.grandfather ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, R.grandfather ? R.saving : R.payableTax, R.grandfather ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : 'As per applicable law']];
+    var bw = (W - 2 * M) / TL.length;
+    TL.forEach(function (b, i) {
         var x = M + bw * i + 4;
         doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor.apply(doc, GREY); doc.text(b[0].toUpperCase(), x, y + 6);
         doc.setFont('times', 'bold'); doc.setFontSize(15); doc.setTextColor.apply(doc, NAVY); doc.text('Rs. ' + inr(b[1]), x, y + 13.5);
@@ -562,9 +575,9 @@
       ['Taxable ' + R.term.gain.charAt(0).toLowerCase() + R.term.gain.slice(1), rs(r0(O.taxableGain)), rs(r0(N.taxableGain))],
       ['Rate', O.rateLabel, N.rateLabel]
     ];
-    table([78, 50, 50], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], rows, { bold: R.exBoth ? [9, 12] : [9, 11] });
+    T3([78, 50, 50], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], rows, { bold: R.exBoth ? [9, 12] : [9, 11] });
 
-    if ((O.indexedImps && O.indexedImps.length) || (N.indexedImps && N.indexedImps.length)) {
+    if (!R.single && ((O.indexedImps && O.indexedImps.length) || (N.indexedImps && N.indexedImps.length))) {
       h2('Indexed cost of improvement');
       var src = O.indexedImps && O.indexedImps.length ? O : N;
       table([40, 46, 46, 46], ['Financial year', 'Amount', 'CII', 'Indexed amount'],
@@ -574,7 +587,7 @@
     h2('Computation of tax (total income basis)');
     function tRows(s) { return s.liab; }
     var LO = tRows(O), LN = tRows(N);
-    table([78, 50, 50], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], [
+    T3([78, 50, 50], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], [
       ['Total income', rs(r0(LO.ti)), rs(r0(LN.ti))],
       ['Tax on normal income at slab rates', rs(r0(LO.taxNormal)), rs(r0(LN.taxNormal))],
       ['Basic exemption shortfall adjusted against CG' + (I.applyShortfall ? '' : ' (not opted)'), rs(r0(LO.shortfallUsed)), rs(r0(LN.shortfallUsed))],

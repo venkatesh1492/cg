@@ -87,6 +87,7 @@
       ['New law · tax on ' + R.term.abbr, N.cgTax, N.status, R.payable === 'new'],
       [gf ? 'Saving by choosing lower' : 'Tax payable on ' + R.term.abbr, gf ? R.saving : R.payableTax, gf ? (R.payable === 'old' ? '20% with indexation' : '12.5% without indexation') : R.yearLabel, false]
     ];
+    if (R.single) tiles = [['Tax on ' + R.term.abbr + ' · new law', N.cgTax, N.rateLabel, true]].concat(R.tds > 0 ? [[R.payableNet < 0 ? 'Refund due after TDS' : 'Net payable after TDS', Math.abs(R.payableNet), 'TDS deducted ₹ ' + E.inr(R.tds), false]] : []);
     var h = '<h2>Result — ' + esc(R.yearLabel) + ' · ' + esc(R.actLabel) + '</h2><div class="sum">' +
       tiles.map(function (t) { return '<div class="tile' + (t[3] ? ' win' : '') + '"><small>' + t[0] + '</small><b>₹ ' + E.inr(t[1]) + '</b><span>' + esc(t[2]) + '</span></div>'; }).join('') + '</div>' +
       '<div class="verdict">' + esc(R.verdict) + (R.tds > 0 ? '<br><b>After TDS of ₹ ' + E.inr(R.tds) + ': ' + (R.payableNet < 0 ? 'refund due ₹ ' + E.inr(-R.payableNet) : 'net payable ₹ ' + E.inr(R.payableNet)) + '</b>' : '') + '</div>' +
@@ -112,8 +113,8 @@
     ].concat(R.tds > 0 ? [['Less: TDS deducted on the transfer', rs(-R.tds), rs(-R.tds)], ['Net tax payable / (refund)', rs(R.netOld), rs(R.netNew), 1]] : []).concat([
       ['Effective rate on gain', O.gain > 0 ? (O.effRate * 100).toFixed(2) + '%' : '—', N.gain > 0 ? (N.effRate * 100).toFixed(2) + '%' : '—']
     ]));
-    h += '<table><tr><th>Particulars (₹)</th><th>Old law (pre-23.07.2024)</th><th>New law (post-23.07.2024)</th></tr>' +
-      rows.map(function (r) { return '<tr' + (r[3] ? ' class="b"' : '') + '><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; }).join('') + '</table>';
+    h += '<table><tr><th>Particulars (₹)</th>' + (R.single ? '<th>New law (post-23.07.2024)</th>' : '<th>Old law (pre-23.07.2024)</th><th>New law (post-23.07.2024)</th>') + '</tr>' +
+      rows.map(function (r) { return '<tr' + (r[3] ? ' class="b"' : '') + '><td>' + esc(r[0]) + '</td>' + (R.single ? '' : '<td>' + esc(r[1]) + '</td>') + '<td>' + esc(r[2]) + '</td></tr>'; }).join('') + '</table>';
     h += '<h3>Notes</h3><ul class="notes">' + R.warnings.map(function (w) { return '<li class="w">' + esc(w) + '</li>'; }).join('') +
       R.notes.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul><div class="hint">Engine ' + esc(R.engine) + ' · Shortfall ' + (R.input.applyShortfall ? 'adjusted' : 'not adjusted') + ' · CII 2026-27 = 384 · Verify inputs before issue.</div>';
     $('out').innerHTML = h;
@@ -153,7 +154,7 @@
       var rec = {
         savedAt: new Date().toISOString(), client: c.name || '', pan: c.pan || '', email: c.email || '', ref: c.ref || '',
         asset: R.assetLabel, assetDesc: R.input.assetDesc || '', residency: R.input.residency, transferDate: R.input.transferDate,
-        yearLabel: R.yearLabel, oldTax: R.old.cgTax, newTax: R.new.cgTax, payable: R.payable, payableTax: R.payableTax,
+        yearLabel: R.yearLabel, oldTax: R.single ? null : R.old.cgTax, newTax: R.new.cgTax, payable: R.payable, payableTax: R.payableTax,
         verdict: R.verdict, engine: R.engine, inputs: JSON.parse(key), files: { summary: out.summary, detailed: out.detailed }
       };
       if (extra) Object.keys(extra).forEach(function (k) { rec[k] = extra[k]; });
@@ -166,7 +167,7 @@
     var R = last, c = R.input.client;
     return 'Capital gains computation – ' + (c.name || 'Client') + '\n' + R.assetLabel + (R.input.assetDesc ? ' (' + R.input.assetDesc + ')' : '') +
       '\nTransfer: ' + dmy(R.input.transferDate) + ' | ' + R.yearLabel +
-      '\nOld law (pre-23.07.2024) – tax on ' + R.term.abbr + ': Rs. ' + E.inr(R.old.cgTax) + ' – ' + R.old.status +
+      (R.single ? '' : '\nOld law (pre-23.07.2024) – tax on ' + R.term.abbr + ': Rs. ' + E.inr(R.old.cgTax) + ' – ' + R.old.status) +
       '\nNew law (post-23.07.2024) – tax on ' + R.term.abbr + ': Rs. ' + E.inr(R.new.cgTax) + ' – ' + R.new.status +
       '\nTax payable on ' + R.term.abbr + ': Rs. ' + E.inr(R.payableTax) + (R.tds > 0 ? '\nLess TDS: Rs. ' + E.inr(R.tds) + ' → ' + (R.payableNet < 0 ? 'Refund due: Rs. ' + E.inr(-R.payableNet) : 'Net payable: Rs. ' + E.inr(R.payableNet)) : '') + '\n' + R.verdict;
   }
@@ -176,8 +177,8 @@
   function openMail() {
     var R = last, c = R.input.client;
     var body = 'Dear ' + (c.name || 'Sir/Madam') + ',\n\nPlease find attached a one-page summary of the capital gains computation on the transfer of your ' + R.assetLabel.toLowerCase() +
-      (R.input.assetDesc ? ' (' + R.input.assetDesc + ')' : '') + ' on ' + dmy(R.input.transferDate) + ', comparing the tax under the provisions before and after 23 July 2024.\n\n' +
-      'Tax on ' + R.term.gains + ' – old provisions: Rs. ' + E.inr(R.old.cgTax) + '\nTax on ' + R.term.gains + ' – new provisions: Rs. ' + E.inr(R.new.cgTax) + '\n\n' + R.verdict + (R.tds > 0 ? '\n\nAfter TDS of Rs. ' + E.inr(R.tds) + ' deducted by the buyer: ' + (R.payableNet < 0 ? 'refund due Rs. ' + E.inr(-R.payableNet) : 'net tax payable Rs. ' + E.inr(R.payableNet)) + '.' : '') +
+      (R.input.assetDesc ? ' (' + R.input.assetDesc + ')' : '') + ' on ' + dmy(R.input.transferDate) + (R.single ? '.\n\n' : ', comparing the tax under the provisions before and after 23 July 2024.\n\n') +
+      (R.single ? 'Tax on ' + R.term.gains + ': Rs. ' + E.inr(R.new.cgTax) : 'Tax on ' + R.term.gains + ' – old provisions: Rs. ' + E.inr(R.old.cgTax) + '\nTax on ' + R.term.gains + ' – new provisions: Rs. ' + E.inr(R.new.cgTax)) + '\n\n' + R.verdict + (R.tds > 0 ? '\n\nAfter TDS of Rs. ' + E.inr(R.tds) + ' deducted by the buyer: ' + (R.payableNet < 0 ? 'refund due Rs. ' + E.inr(-R.payableNet) : 'net tax payable Rs. ' + E.inr(R.payableNet)) + '.' : '') +
       '\n\nThe computation is based on the details shared by you. Please review and let us know if any figure needs to be revised.\n\nRegards,\nCA Venkatesh\nPartner, S V T V P & Associates LLP';
     $('mailBox').innerHTML = '<div class="mail"><div class="grid"><div class="full"><label>To</label><input id="mTo" value="' + esc(c.email || '') + '"></div>' +
       '<div class="full"><label>Subject</label><input id="mSub" value="' + esc('Capital gains computation – ' + (c.name || 'Client') + ' – ' + R.yearLabel) + '"></div>' +
@@ -219,7 +220,7 @@
       rows.map(function (x) {
         var f = x.files || {};
         return '<tr><td>' + esc(dmy(x.savedAt)) + '</td><td>' + esc(x.client || '-') + (x.emailedTo ? '<div class="hint">emailed</div>' : '') + '</td><td>' + esc((x.assetDesc || x.asset).slice(0, 40)) + '</td><td>' + esc(dmy(x.transferDate)) +
-          '</td><td' + (x.payable === 'old' ? ' style="font-weight:600"' : '') + '>' + E.inr(x.oldTax) + '</td><td' + (x.payable === 'new' ? ' style="font-weight:600"' : '') + '>' + E.inr(x.newTax) +
+          '</td><td' + (x.payable === 'old' ? ' style="font-weight:600"' : '') + '>' + (x.oldTax == null ? '—' : E.inr(x.oldTax)) + '</td><td' + (x.payable === 'new' ? ' style="font-weight:600"' : '') + '>' + E.inr(x.newTax) +
           '</td><td>' + (f.summary ? '<a href="#" data-open="' + esc(f.summary) + '">Summary</a>' : '') + (f.detailed ? ' · <a href="#" data-open="' + esc(f.detailed) + '">Detailed</a>' : '') +
           '</td><td style="white-space:nowrap"><button class="btn ghost" style="padding:4px 10px;font-size:12px" data-load="' + esc(x.id) + '">Load</button> <button class="x" title="Remove from history" data-del="' + esc(x.id) + '">×</button></td></tr>';
       }).join('') + '</table>' + (rows.length ? '' : '<p class="hint">No match.</p>');
