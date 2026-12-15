@@ -3,7 +3,7 @@
    Engine version below is printed on every report. */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.2 (14-Dec-2026)';
+  var VERSION = '1.3.3 (15-Dec-2026)';
 
   // ---------- Reference data ----------
   // Cost Inflation Index, keyed by FY start year. 2026-27 = 384 (CBDT Notfn 85/2026).
@@ -201,22 +201,32 @@
       return { cost: c, imps: im, impTotal: im.reduce(function (s, x) { return s + x.indexed; }, 0), ciiAcq: ciiFor(acqFyForIdx, ovr) };
     }
 
-    // Exemption
-    var ex = I.exemption || { section: 'none', amount: 0 };
-    var exSec = ex.section || 'none', exAmt = n(ex.amount);
+    // Exemptions: new residential house (s.54 / s.82 for a residential house sold; s.54F / s.86 otherwise)
+    // and capital gains bonds (s.54EC / s.85, land or building only) — may be combined on the same gain.
+    var ex = I.exemption || {};
     var resHouse = !!I.residentialHouse;
-    if (exSec === '54' && !(land && resHouse)) { warnings.push('Section 54 applies only to a residential house; exemption ignored.'); exSec = 'none'; }
-    if (exSec === '54EC' && !land) { warnings.push('Section 54EC applies only to land/building; exemption ignored.'); exSec = 'none'; }
-    if (exSec === '54F' && land && resHouse) { warnings.push('Section 54F does not apply to a residential house; use section 54. Exemption ignored.'); exSec = 'none'; }
-    function exemption(gain) {
-      if (gain <= 0 || exSec === 'none' || exAmt <= 0) return 0;
-      if (exSec === '54') return Math.min(exAmt, 1e8, gain);
-      if (exSec === '54EC') return Math.min(exAmt, 5e6, gain);
-      if (exSec === '54F') return netCons <= 0 ? 0 : Math.min(gain, gain * Math.min(exAmt, 1e8) / netCons);
-      return 0;
+    var houseAmt = n(ex.house), bondAmt = n(ex.bonds);
+    if (ex.section) { // older records: single section + amount
+      if (ex.section === '54' || ex.section === '54F') houseAmt = n(ex.amount);
+      if (ex.section === '54EC') bondAmt = n(ex.amount);
     }
-    var exKey = exSec === '54' ? 's54' : exSec === '54F' ? 's54F' : 's54EC';
-    var exLabel = exSec === 'none' ? '' : (act === 2025 ? 's.' + SEC[exKey][1] + ' (erstwhile s.' + SEC[exKey][0] + ')' : S(exKey));
+    var houseSec = (land && resHouse) ? '54' : '54F';
+    if (bondAmt > 0 && !land) { warnings.push('Section 54EC applies only to land or building; bond investment ignored.'); bondAmt = 0; }
+    function secLabel(k) { return act === 2025 ? 's.' + SEC[k][1] + ' (erstwhile s.' + SEC[k][0] + ')' : S(k); }
+    var houseLabel = houseAmt > 0 ? secLabel(houseSec === '54' ? 's54' : 's54F') : '';
+    var bondLabel = bondAmt > 0 ? secLabel('s54EC') : '';
+    var exSec = houseAmt > 0 && bondAmt > 0 ? 'both' : houseAmt > 0 ? houseSec : bondAmt > 0 ? '54EC' : 'none';
+    var exAmt = houseAmt + bondAmt;
+    // House exemption first, then bonds on the balance; total never exceeds the gain.
+    function exParts(gain) {
+      if (gain <= 0) return { house: 0, bonds: 0, total: 0 };
+      var h = 0;
+      if (houseAmt > 0) h = houseSec === '54' ? Math.min(houseAmt, 1e8, gain) : (netCons <= 0 ? 0 : Math.min(gain, gain * Math.min(houseAmt, 1e8) / netCons));
+      var b = bondAmt > 0 ? Math.min(bondAmt, 5e6, gain - h) : 0;
+      return { house: h, bonds: b, total: h + b };
+    }
+    function exemption(gain) { return exParts(gain).total; }
+    var exLabel = [houseLabel, bondLabel].filter(Boolean).join(' + ');
 
     var deemedST = asset === 'debt_mf' && A >= '2023-04-01';
     var held = monthsHeld(A, T);
@@ -253,7 +263,8 @@
         sc.indexed = indexed;
       }
       sc.kind = kind; sc.rate = rate;
-      sc.exemption = lt ? exemption(sc.gain) : 0;
+      var xp = lt ? exParts(sc.gain) : { house: 0, bonds: 0, total: 0 };
+      sc.exHouse = xp.house; sc.exBonds = xp.bonds; sc.exemption = xp.total;
       sc.taxableGain = Math.max(0, sc.gain - sc.exemption);
       sc.loss = sc.gain < 0 ? -sc.gain : 0;
       var parts = { normal: otherInc };
@@ -301,12 +312,16 @@
       verdict = 'Transfer on/after 23-07-2024: the amended provisions apply. ' + why;
     }
     if (exSec !== 'none' && payable.longTerm) {
-      var fullNeed = exSec === '54F' ? netCons : Math.max(0, payable.gain);
-      if (exSec === '54EC') fullNeed = Math.min(fullNeed, 5e6);
-      notes.push('Investment needed for full exemption u/' + exLabel + ': Rs. ' + inr(r0(fullNeed)) +
-        (exSec === '54F' ? ' (the entire net consideration — the exemption is proportionate to the amount invested)' : ' (the capital gain' + (exSec === '54EC' ? ', subject to the Rs. 50 lakh limit' : '') + ')') +
-        ', as per the ' + (payable.law === 'old' ? 'old-law (indexed)' : 'new-law') + ' computation applied. Amount invested: Rs. ' + inr(exAmt) + '.');
-      if (exSec === '54F') notes.push('Section 54F (' + exLabel + ') is available only if, on the date of transfer, the assessee does not own more than one residential house other than the new house; confirm before claiming.');
+      var G = Math.max(0, payable.gain), basis = ', as per the ' + (payable.law === 'old' ? 'old-law (indexed)' : 'new-law') + ' computation applied';
+      if (houseAmt > 0 && bondAmt > 0) notes.push('Exemptions combined: house u/' + houseLabel + ' (Rs. ' + inr(houseAmt) + ' invested) and bonds u/' + bondLabel + ' (Rs. ' + inr(bondAmt) + ' invested). The house exemption is computed first and the bond exemption on the balance of the gain; the two together cannot exceed the capital gain.');
+      if (houseAmt > 0) {
+        var bondCover = Math.min(bondAmt, 5e6, G);
+        var needH = houseSec === '54' ? Math.max(0, G - bondCover) : (G > 0 ? netCons * Math.max(0, G - bondCover) / G : 0);
+        notes.push('House investment needed for full exemption u/' + houseLabel + (bondAmt > 0 ? ' (alongside the bonds)' : '') + ': Rs. ' + inr(r0(needH)) +
+          (houseSec === '54F' ? ' (s.54F is proportionate to net consideration; full exemption needs the ' + (bondAmt > 0 ? 'proportionate share of the ' : 'entire ') + 'net consideration)' : ' (the capital gain' + (bondAmt > 0 ? ' not covered by bonds' : '') + ')') + basis + '.');
+      }
+      if (bondAmt > 0 && !houseAmt) notes.push('Bond investment needed for full exemption u/' + bondLabel + ': Rs. ' + inr(r0(Math.min(G, 5e6))) + ' (the capital gain, subject to the Rs. 50 lakh limit)' + basis + '. Amount invested: Rs. ' + inr(bondAmt) + '.');
+      if (houseSec === '54F' && houseAmt > 0) notes.push('Section 54F (' + houseLabel + ') is available only if, on the date of transfer, the assessee does not own more than one residential house other than the new house; confirm before claiming.');
     }
     if (deemedST) notes.push('Units of a specified mutual fund acquired on/after 01-04-2023 are deemed short-term regardless of holding period (' + S('smf') + '); taxed at slab rates.');
     if (asset === 'unlisted_shares' && !resident) notes.push('Non-resident, unlisted shares: computed without the foreign-currency (first proviso to ' + S('compute') + ') and indexation benefit. Review whether the foreign-currency computation is more beneficial where shares were bought with foreign exchange.');
@@ -331,7 +346,7 @@
       yearLabel: fyT >= 2026 ? 'Tax Year ' + fyLabel(fyT) : 'FY ' + fyLabel(fyT) + ' (AY ' + fyLabel(fyT + 1) + ')',
       actLabel: act === 2025 ? 'Income-tax Act, 2025' : 'Income-tax Act, 1961',
       assetLabel: asset === 'land_building' ? LAND_KINDS[I.landKind] : ASSETS[asset], monthsHeld: held, costBase: costBase, costNote: costNote, impTotal: impTotal,
-      exemptionLabel: exLabel, slabRegimeLabel: regime === 'new' ? 'New regime (' + S('newReg') + ')' : 'Old regime',
+      exemptionLabel: exLabel, exHouseLabel: houseLabel, exBondLabel: bondLabel, exBoth: houseAmt > 0 && bondAmt > 0, slabRegimeLabel: regime === 'new' ? 'New regime (' + S('newReg') + ')' : 'Old regime',
       baseTax: base.total, old: oldS, new: newS, payable: payable.law, payableTax: payable.cgTax,
       saving: Math.abs(oldS.cgTax - newS.cgTax), grandfather: grandfather, verdict: verdict,
       warnings: warnings, notes: notes, S: S
@@ -463,13 +478,14 @@
         ['Cost of acquisition', cost(O), cost(N)],
         ['Cost of improvement', imp(O), imp(N)],
         [R.term.gain + ' / (loss)', rs(r0(O.gain)), rs(r0(N.gain))],
-        ['Exemption' + (R.exemptionLabel ? ' u/' + R.exemptionLabel : ''), rs(-r0(O.exemption)), rs(-r0(N.exemption))],
+        ...(R.exBoth ? [['Exemption u/' + R.exHouseLabel + ' (house)', rs(-r0(O.exHouse)), rs(-r0(N.exHouse))], ['Exemption u/' + R.exBondLabel + ' (bonds)', rs(-r0(O.exBonds)), rs(-r0(N.exBonds))]]
+          : [['Exemption' + (R.exemptionLabel ? ' u/' + R.exemptionLabel : ''), rs(-r0(O.exemption)), rs(-r0(N.exemption))]]),
         ['Taxable ' + R.term.gain.charAt(0).toLowerCase() + R.term.gain.slice(1), rs(r0(O.taxableGain)), rs(r0(N.taxableGain))],
         ['Rate', O.rateLabel, N.rateLabel],
         ['Tax on ' + R.term.gains + ' (incl. surcharge & cess)', rs(O.cgTax), rs(N.cgTax)],
         ['Effective rate on gain', O.gain > 0 ? pct(O.effRate) : '-', N.gain > 0 ? pct(N.effRate) : '-'],
         ['Status', O.status, N.status]
-      ], { bold: [4, 6, 8] });
+      ], { bold: R.exBoth ? [4, 7, 9] : [4, 6, 8] });
       // notes: fit what space allows, keep room for signature (~26mm) above footer
       var limit = 278 - 26;
       doc.setFont('times', 'bold'); doc.setFontSize(10.5); doc.setTextColor.apply(doc, NAVY); doc.text('Key notes', M, y + 2); y += 6;
@@ -536,11 +552,12 @@
       ['Cost of acquisition considered', costCell(O), costCell(N)],
       ['Cost of improvement considered', rs(-r0(O.impUsed || (O.longTerm ? 0 : R.impTotal))), rs(-r0(N.impUsed || (N.longTerm ? 0 : R.impTotal)))],
       [R.term.gain + ' / (loss)', rs(r0(O.gain)), rs(r0(N.gain))],
-      ['Less: Exemption ' + (R.exemptionLabel ? 'u/' + R.exemptionLabel : '(none claimed)'), rs(-r0(O.exemption)), rs(-r0(N.exemption))],
+      ...(R.exBoth ? [['Less: Exemption u/' + R.exHouseLabel + ' (house)', rs(-r0(O.exHouse)), rs(-r0(N.exHouse))], ['Less: Exemption u/' + R.exBondLabel + ' (bonds)', rs(-r0(O.exBonds)), rs(-r0(N.exBonds))]]
+        : [['Less: Exemption ' + (R.exemptionLabel ? 'u/' + R.exemptionLabel : '(none claimed)'), rs(-r0(O.exemption)), rs(-r0(N.exemption))]]),
       ['Taxable ' + R.term.gain.charAt(0).toLowerCase() + R.term.gain.slice(1), rs(r0(O.taxableGain)), rs(r0(N.taxableGain))],
       ['Rate', O.rateLabel, N.rateLabel]
     ];
-    table([78, 50, 50], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], rows, { bold: [9, 11] });
+    table([78, 50, 50], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], rows, { bold: R.exBoth ? [9, 12] : [9, 11] });
 
     if ((O.indexedImps && O.indexedImps.length) || (N.indexedImps && N.indexedImps.length)) {
       h2('Indexed cost of improvement');

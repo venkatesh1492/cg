@@ -135,10 +135,10 @@ tr.b td{font-weight:600;background:var(--cream)}
   <button type="button" class="btn ghost" id="addImp" style="padding:6px 12px;font-size:13px">+ Add improvement</button>
   <div class="hint">Improvements before 01-04-2001 are ignored by law.</div>
 
-  <h3>Exemption claimed</h3>
+  <h3>Exemption claimed (can be combined)</h3>
   <div class="grid">
-    <div><label>Section (1961 Act / 2025 Act)</label><select id="exSec"><option value="none">None</option><option value="54">s.54 / s.82 (residential house)</option><option value="54F">s.54F / s.86 (other asset → house)</option><option value="54EC">s.54EC / s.85 (bonds)</option></select></div>
-    <div><label>Amount invested</label><input id="exAmt" inputmode="numeric" placeholder="0"></div>
+    <div><label id="exHouseLbl">New residential house — amount invested</label><input id="exHouse" inputmode="numeric" placeholder="0"></div>
+    <div class="bondsW"><label>54EC bonds (s.54EC / s.85) — amount invested</label><input id="exBonds" inputmode="numeric" placeholder="0"></div>
     <div class="full hint" id="exHint"></div>
   </div>
 

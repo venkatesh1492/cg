@@ -27,12 +27,13 @@
   });
   function toggle() {
     var a = $('asset').value.split(':')[0], kind = $('asset').value.split(':')[1] || '', acq = $('acqDate').value;
-    var allowed = a !== 'land_building' ? ['none', '54F'] : kind === 'res_house' ? ['none', '54', '54EC'] : ['none', '54F', '54EC'];
-    Array.prototype.forEach.call($('exSec').options, function (o) { o.disabled = allowed.indexOf(o.value) < 0; o.hidden = o.disabled; });
-    if (allowed.indexOf($('exSec').value) < 0) $('exSec').value = 'none';
+    var isLand = a === 'land_building', res = isLand && kind === 'res_house';
+    $('exHouseLbl').textContent = 'New residential house (' + (res ? 's.54 / s.82' : 's.54F / s.86') + ') — amount invested';
+    document.querySelectorAll('.bondsW').forEach(function (el) { el.classList.toggle('hidden', !isLand); });
+    if (!isLand) $('exBonds').value = '';
     $('exHint').textContent = a !== 'land_building' ? 's.54F / s.86: invest the entire net consideration in a residential house for full exemption (otherwise proportionate).'
-      : kind === 'res_house' ? 'Residential house sold: under s.54 / s.82 (new house) or s.54EC / s.85 (bonds, max Rs. 50 lakh), investing the capital gain is enough.'
-      : 'Land / other building sold: s.54F / s.86 (new house) needs the entire net consideration invested for full exemption; s.54EC / s.85 (bonds, max Rs. 50 lakh) needs only the capital gain.';
+      : kind === 'res_house' ? 'Residential house sold: house (s.54 / s.82) and bonds (s.54EC / s.85, max Rs. 50 lakh) can be combined; together they need to cover only the capital gain.'
+      : 'Land / other building sold: house (s.54F / s.86) and bonds (s.54EC / s.85, max Rs. 50 lakh) can be combined. Bonds need only the capital gain; the house exemption is proportionate to net consideration.';
     document.querySelectorAll('.land').forEach(function (el) { el.classList.toggle('hidden', a !== 'land_building'); });
     document.querySelectorAll('.eq').forEach(function (el) { el.classList.toggle('hidden', a !== 'listed_equity'); });
     document.querySelectorAll('.gf2018').forEach(function (el) { el.classList.toggle('hidden', !(a === 'listed_equity' && acq && acq < '2018-02-01')); });
@@ -68,7 +69,7 @@
       acqDate: $('acqDate').value, transferDate: $('transferDate').value,
       consideration: num('consideration'), sdv: num('sdv'), transferExpenses: num('transferExpenses'), cost: num('cost'),
       fmv2001: num('fmv2001'), sdv2001: num('sdv2001'), fmv2018: num('fmv2018'), used112A: num('used112A'),
-      improvements: imps, exemption: { section: $('exSec').value, amount: num('exAmt') }
+      improvements: imps, exemption: { house: num('exHouse'), bonds: num('exBonds') }
     };
   }
   $('f').addEventListener('submit', function (e) {
@@ -98,7 +99,8 @@
       ['Cost considered', rs(-Math.round(O.indexed ? O.indexedCost : R.costBase)), rs(-Math.round(N.indexed ? N.indexedCost : R.costBase))],
       ['Improvement considered', rs(-Math.round(O.impUsed != null ? O.impUsed : R.impTotal)), rs(-Math.round(N.impUsed != null ? N.impUsed : R.impTotal))],
       [R.term.gain + ' / (loss)', rs(Math.round(O.gain)), rs(Math.round(N.gain)), 1],
-      ['Exemption ' + (R.exemptionLabel ? 'u/' + R.exemptionLabel : ''), rs(-Math.round(O.exemption)), rs(-Math.round(N.exemption))],
+    ].concat(R.exBoth ? [['Exemption u/' + R.exHouseLabel + ' (house)', rs(-Math.round(O.exHouse)), rs(-Math.round(N.exHouse))], ['Exemption u/' + R.exBondLabel + ' (bonds)', rs(-Math.round(O.exBonds)), rs(-Math.round(N.exBonds))]]
+      : [['Exemption ' + (R.exemptionLabel ? 'u/' + R.exemptionLabel : ''), rs(-Math.round(O.exemption)), rs(-Math.round(N.exemption))]]).concat([
       ['Taxable ' + R.term.gain.charAt(0).toLowerCase() + R.term.gain.slice(1), rs(Math.round(O.taxableGain)), rs(Math.round(N.taxableGain)), 1],
       ['Rate', O.rateLabel, N.rateLabel],
       ['Total income', rs(Math.round(O.liab.ti)), rs(Math.round(N.liab.ti))],
@@ -108,7 +110,7 @@
       ['Tax on other income alone', rs(-R.baseTax), rs(-R.baseTax)],
       ['Tax on ' + R.term.gains, rs(O.cgTax), rs(N.cgTax), 1],
       ['Effective rate on gain', O.gain > 0 ? (O.effRate * 100).toFixed(2) + '%' : '—', N.gain > 0 ? (N.effRate * 100).toFixed(2) + '%' : '—']
-    ];
+    ]);
     h += '<table><tr><th>Particulars (₹)</th><th>Old law (pre-23.07.2024)</th><th>New law (post-23.07.2024)</th></tr>' +
       rows.map(function (r) { return '<tr' + (r[3] ? ' class="b"' : '') + '><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; }).join('') + '</table>';
     h += '<h3>Notes</h3><ul class="notes">' + R.warnings.map(function (w) { return '<li class="w">' + esc(w) + '</li>'; }).join('') +
@@ -242,7 +244,7 @@
     $('asset').value = I.asset === 'land_building' ? 'land_building:' + (I.landKind || (I.residentialHouse ? 'res_house' : 'land')) : I.asset; $('assetDesc').value = I.assetDesc || '';
     $('acqDate').value = I.acqDate; $('transferDate').value = I.transferDate;
     $('imps').innerHTML = ''; (I.improvements || []).forEach(function (x) { addImp(String(x.fy), x.amount); });
-    $('exSec').value = (I.exemption || {}).section || 'none'; $('exAmt').value = (I.exemption || {}).amount || '';
+    var X = I.exemption || {}; $('exHouse').value = X.house || ((X.section === '54' || X.section === '54F') ? X.amount : '') || ''; $('exBonds').value = X.bonds || (X.section === '54EC' ? X.amount : '') || '';
     toggle(); window.scrollTo(0, 0);
     lastInputs = gather(); last = E.compute(lastInputs);
     saved = { key: JSON.stringify(lastInputs), id: rec.id, summary: (rec.files || {}).summary, detailed: (rec.files || {}).detailed };
