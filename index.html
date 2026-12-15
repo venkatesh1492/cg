@@ -57,6 +57,11 @@ input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px;borde
 .tile small{display:block;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
 .tile b{display:block;font-family:'Playfair Display',serif;font-size:22px;color:var(--navy);margin:4px 0}
 .tile span{font-size:12px}
+.paybar{display:grid;grid-template-columns:repeat(3,1fr);background:var(--navy);color:#fff;border-radius:6px;margin:-4px 0 14px;padding:10px 14px;gap:10px}
+.paybar small{display:block;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:#d8d2c2}
+.paybar b{font-family:'Playfair Display',serif;font-size:19px;font-variant-numeric:lining-nums}
+.paybar .net b{color:var(--gold);font-size:22px}
+@media(max-width:600px){.paybar{grid-template-columns:1fr}}
 .verdict{border-left:3px solid var(--gold);padding:8px 12px;background:var(--cream);margin-bottom:14px;font-size:13px;color:var(--navy)}
 table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:14px}
 th{background:var(--navy);color:#fff;text-align:right;padding:7px 8px;font-weight:600;font-size:12px}

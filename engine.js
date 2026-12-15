@@ -3,7 +3,7 @@
    Engine version below is printed on every report. */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.5 (15-Dec-2026)';
+  var VERSION = '1.3.6 (15-Dec-2026)';
 
   // ---------- Reference data ----------
   // Cost Inflation Index, keyed by FY start year. 2026-27 = 384 (CBDT Notfn 85/2026).
@@ -369,6 +369,18 @@
       if (!R.single) return table(w3, head, rows, o);
       return table([w3[0] + w3[1], w3[2]], head ? [head[0], 'New law (post-23.07.2024)'] : null, rows.map(function (r) { return [r[0], r[2]]; }), o);
     }
+    function payBand() {
+      if (R.single) return;
+      var h = 11, w = W - 2 * M, net = R.payableNet, cw = w / 3;
+      doc.setFillColor.apply(doc, NAVY); doc.rect(M, y, w, h, 'F');
+      [['Tax payable on ' + R.term.abbr, inr(R.payableTax)], ['Less: TDS', R.tds > 0 ? '(' + inr(R.tds) + ')' : 'Nil'],
+        [net < 0 ? 'Refund due' : 'Net amount payable', inr(Math.abs(net))]].forEach(function (c, k) {
+        var x = M + cw * k + 4;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(220, 214, 200); doc.text(c[0].toUpperCase(), x, y + 4.2);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(k === 2 ? 11.5 : 10); doc.setTextColor.apply(doc, k === 2 ? GOLD : [255, 255, 255]); doc.text('Rs. ' + c[1], x, y + 9);
+      });
+      y += h + 4;
+    }
     function singleTiles() {
       var t = [['Tax on ' + R.term.abbr + ' - new law', R.new.cgTax, R.new.rateLabel]];
       if (R.tds > 0) t.push([R.payableNet < 0 ? 'Refund due after TDS' : 'Net payable after TDS', Math.abs(R.payableNet), 'TDS deducted: Rs. ' + inr(R.tds)]);
@@ -485,7 +497,7 @@
           doc.setFont('times', 'bold'); doc.setFontSize(15); doc.setTextColor.apply(doc, NAVY); doc.text('Rs. ' + inr(b[1]), x, y + 12.5);
           doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor.apply(doc, INK); doc.text(doc.splitTextToSize(b[2], bw - 6).slice(0, 2), x, y + 17);
         });
-      y += 26;
+      y += 26; payBand();
       para(R.verdict + (R.tds > 0 ? ' After TDS of Rs. ' + inr(R.tds) + ': ' + netLabel(R.payableNet) + '.' : ''), 8.5, NAVY); y += 1;
       function cost(s) { return s.indexed ? rs(-r0(s.indexedCost)) + ' (CII ' + s.ciiAcq + '/' + s.ciiT + ')' : rs(-r0(R.costBase)); }
       function imp(s) { return rs(-r0(s.impUsed != null ? s.impUsed : R.impTotal)); }
@@ -553,7 +565,7 @@
         doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor.apply(doc, INK);
         doc.text(doc.splitTextToSize(b[2], bw - 6), x, y + 18.5);
       });
-    y += 29;
+    y += 29; payBand();
     para(R.verdict + (R.tds > 0 ? ' After TDS of Rs. ' + inr(R.tds) + ': ' + netLabel(R.payableNet) + '.' : ''), 8.8, NAVY); y += 2;
 
     h2('Computation of capital gain');
