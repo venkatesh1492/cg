@@ -3,7 +3,7 @@
    Engine version below is printed on every report. */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.3 (15-Dec-2026)';
+  var VERSION = '1.3.4 (15-Dec-2026)';
 
   // ---------- Reference data ----------
   // Cost Inflation Index, keyed by FY start year. 2026-27 = 384 (CBDT Notfn 85/2026).
@@ -289,6 +289,7 @@
     // Applicability
     var transferNew = T >= CUTOFF;
     var grandfather = transferNew && resident && land && A < CUTOFF && newS.longTerm && oldS.longTerm;
+    var tds = Math.max(0, r0(n(I.tds)));
     var payable, verdict;
     if (!transferNew) {
       oldS.status = 'Applicable'; newS.status = 'Reference only — not in force on date of transfer';
@@ -323,6 +324,7 @@
       if (bondAmt > 0 && !houseAmt) notes.push('Bond investment needed for full exemption u/' + bondLabel + ': Rs. ' + inr(r0(Math.min(G, 5e6))) + ' (the capital gain, subject to the Rs. 50 lakh limit)' + basis + '. Amount invested: Rs. ' + inr(bondAmt) + '.');
       if (houseSec === '54F' && houseAmt > 0) notes.push('Section 54F (' + houseLabel + ') is available only if, on the date of transfer, the assessee does not own more than one residential house other than the new house; confirm before claiming.');
     }
+    if (tds > 0) notes.push('TDS of Rs. ' + inr(tds) + ' deducted by the buyer on this transfer is reduced from the tax on the ' + (payable.longTerm ? 'long' : 'short') + '-term capital gain. Credit is subject to the TDS appearing in Form 26AS / AIS; any excess is adjustable against tax on other income or refundable on filing the return.');
     if (deemedST) notes.push('Units of a specified mutual fund acquired on/after 01-04-2023 are deemed short-term regardless of holding period (' + S('smf') + '); taxed at slab rates.');
     if (asset === 'unlisted_shares' && !resident) notes.push('Non-resident, unlisted shares: computed without the foreign-currency (first proviso to ' + S('compute') + ') and indexation benefit. Review whether the foreign-currency computation is more beneficial where shares were bought with foreign exchange.');
     if (!resident) notes.push('Non-resident: basic exemption shortfall cannot be adjusted against special-rate capital gains, and rebate u/' + S('rebate') + ' is not available. The buyer must deduct tax at source on the capital gain under s.195 of the 1961 Act / the corresponding provision of the 2025 Act; consider a lower-deduction certificate.');
@@ -347,6 +349,7 @@
       actLabel: act === 2025 ? 'Income-tax Act, 2025' : 'Income-tax Act, 1961',
       assetLabel: asset === 'land_building' ? LAND_KINDS[I.landKind] : ASSETS[asset], monthsHeld: held, costBase: costBase, costNote: costNote, impTotal: impTotal,
       exemptionLabel: exLabel, exHouseLabel: houseLabel, exBondLabel: bondLabel, exBoth: houseAmt > 0 && bondAmt > 0, slabRegimeLabel: regime === 'new' ? 'New regime (' + S('newReg') + ')' : 'Old regime',
+      tds: tds, netOld: oldS.cgTax - tds, netNew: newS.cgTax - tds, payableNet: payable.cgTax - tds,
       baseTax: base.total, old: oldS, new: newS, payable: payable.law, payableTax: payable.cgTax,
       saving: Math.abs(oldS.cgTax - newS.cgTax), grandfather: grandfather, verdict: verdict,
       warnings: warnings, notes: notes, S: S
@@ -355,6 +358,7 @@
 
   // ---------- PDF (jsPDF, core fonts only) ----------
   var NAVY = [13, 27, 42], GOLD = [201, 168, 76], CREAM = [250, 247, 240], INK = [30, 34, 40], GREY = [110, 115, 125];
+  function netLabel(x) { return x < 0 ? 'Refund due: Rs. ' + inr(-x) : 'Net payable: Rs. ' + inr(x); }
   function fmtDate(s) { var p = s.split('-'); return p[2] + '-' + p[1] + '-' + p[0]; }
 
   function buildPdf(jsPDF, R, opts) {
@@ -469,7 +473,7 @@
           doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor.apply(doc, INK); doc.text(doc.splitTextToSize(b[2], bw - 6).slice(0, 2), x, y + 17);
         });
       y += 26;
-      para(R.verdict, 8.5, NAVY); y += 1;
+      para(R.verdict + (R.tds > 0 ? ' After TDS of Rs. ' + inr(R.tds) + ': ' + netLabel(R.payableNet) + '.' : ''), 8.5, NAVY); y += 1;
       function cost(s) { return s.indexed ? rs(-r0(s.indexedCost)) + ' (CII ' + s.ciiAcq + '/' + s.ciiT + ')' : rs(-r0(R.costBase)); }
       function imp(s) { return rs(-r0(s.impUsed != null ? s.impUsed : R.impTotal)); }
       table([70, 54, 54], ['Particulars (Rs.)', 'Old law (pre-23.07.2024)', 'New law (post-23.07.2024)'], [
@@ -483,9 +487,10 @@
         ['Taxable ' + R.term.gain.charAt(0).toLowerCase() + R.term.gain.slice(1), rs(r0(O.taxableGain)), rs(r0(N.taxableGain))],
         ['Rate', O.rateLabel, N.rateLabel],
         ['Tax on ' + R.term.gains + ' (incl. surcharge & cess)', rs(O.cgTax), rs(N.cgTax)],
+        ...(R.tds > 0 ? [['Less: TDS deducted on the transfer', rs(-R.tds), rs(-R.tds)], ['Net tax payable / (refund)', rs(R.netOld), rs(R.netNew)]] : []),
         ['Effective rate on gain', O.gain > 0 ? pct(O.effRate) : '-', N.gain > 0 ? pct(N.effRate) : '-'],
         ['Status', O.status, N.status]
-      ], { bold: R.exBoth ? [4, 7, 9] : [4, 6, 8] });
+      ], { bold: (R.exBoth ? [4, 7, 9] : [4, 6, 8]).concat(R.tds > 0 ? [(R.exBoth ? 11 : 10)] : []) });
       // notes: fit what space allows, keep room for signature (~26mm) above footer
       var limit = 278 - 26;
       doc.setFont('times', 'bold'); doc.setFontSize(10.5); doc.setTextColor.apply(doc, NAVY); doc.text('Key notes', M, y + 2); y += 6;
@@ -536,7 +541,7 @@
         doc.text(doc.splitTextToSize(b[2], bw - 6), x, y + 18.5);
       });
     y += 29;
-    para(R.verdict, 8.8, NAVY); y += 2;
+    para(R.verdict + (R.tds > 0 ? ' After TDS of Rs. ' + inr(R.tds) + ': ' + netLabel(R.payableNet) + '.' : ''), 8.8, NAVY); y += 2;
 
     h2('Computation of capital gain');
     var O = R.old, N = R.new;
@@ -580,9 +585,10 @@
       ['Total tax liability', rs(LO.total), rs(LN.total)],
       ['Less: Tax on other income alone', rs(-R.baseTax), rs(-R.baseTax)],
       ['Tax on ' + R.term.gains, rs(O.cgTax), rs(N.cgTax)],
+      ...(R.tds > 0 ? [['Less: TDS deducted on the transfer', rs(-R.tds), rs(-R.tds)], ['Net tax payable / (refund)', rs(R.netOld), rs(R.netNew)]] : []),
       ['Effective rate on capital gain', O.gain > 0 ? pct(O.effRate) : '-', N.gain > 0 ? pct(N.effRate) : '-'],
       ['Status', O.status, N.status]
-    ], { bold: [7, 9] });
+    ], { bold: [7, 9].concat(R.tds > 0 ? [11] : []) });
 
     h2('Notes and assumptions');
     R.warnings.concat(R.notes).forEach(function (t, i) { para((i + 1) + '. ' + t, 8); });

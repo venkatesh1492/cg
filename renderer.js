@@ -67,7 +67,7 @@
       otherIncome: num('otherIncome'), applyShortfall: $('applyShortfall').checked,
       asset: $('asset').value.split(':')[0], landKind: $('asset').value.split(':')[1] || '', assetDesc: $('assetDesc').value.trim(), residentialHouse: $('asset').value === 'land_building:res_house',
       acqDate: $('acqDate').value, transferDate: $('transferDate').value,
-      consideration: num('consideration'), sdv: num('sdv'), transferExpenses: num('transferExpenses'), cost: num('cost'),
+      consideration: num('consideration'), sdv: num('sdv'), transferExpenses: num('transferExpenses'), tds: num('tds'), cost: num('cost'),
       fmv2001: num('fmv2001'), sdv2001: num('sdv2001'), fmv2018: num('fmv2018'), used112A: num('used112A'),
       improvements: imps, exemption: { house: num('exHouse'), bonds: num('exBonds') }
     };
@@ -89,7 +89,7 @@
     ];
     var h = '<h2>Result — ' + esc(R.yearLabel) + ' · ' + esc(R.actLabel) + '</h2><div class="sum">' +
       tiles.map(function (t) { return '<div class="tile' + (t[3] ? ' win' : '') + '"><small>' + t[0] + '</small><b>₹ ' + E.inr(t[1]) + '</b><span>' + esc(t[2]) + '</span></div>'; }).join('') + '</div>' +
-      '<div class="verdict">' + esc(R.verdict) + '</div>' +
+      '<div class="verdict">' + esc(R.verdict) + (R.tds > 0 ? '<br><b>After TDS of ₹ ' + E.inr(R.tds) + ': ' + (R.payableNet < 0 ? 'refund due ₹ ' + E.inr(-R.payableNet) : 'net payable ₹ ' + E.inr(R.payableNet)) + '</b>' : '') + '</div>' +
       '<div class="actions"><button class="btn gold" id="pdfBtn">Download PDF (1-page summary)</button><button class="btn ghost" id="pdfFull">Download detailed PDF</button><button class="btn" id="mailBtn">Email to client</button><button class="btn ghost" id="copyBtn">Copy summary</button></div><div id="actMsg" class="msg"></div><div id="mailBox"></div>';
     var rows = [
       ['Nature of gain (' + R.monthsHeld + ' months held)', O.nature, N.nature],
@@ -108,9 +108,10 @@
       ['Surcharge', rs(Math.round(O.liab.surcharge)), rs(Math.round(N.liab.surcharge))],
       ['Total tax liability', rs(O.liab.total), rs(N.liab.total)],
       ['Tax on other income alone', rs(-R.baseTax), rs(-R.baseTax)],
-      ['Tax on ' + R.term.gains, rs(O.cgTax), rs(N.cgTax), 1],
+      ['Tax on ' + R.term.gains, rs(O.cgTax), rs(N.cgTax), 1]
+    ].concat(R.tds > 0 ? [['Less: TDS deducted on the transfer', rs(-R.tds), rs(-R.tds)], ['Net tax payable / (refund)', rs(R.netOld), rs(R.netNew), 1]] : []).concat([
       ['Effective rate on gain', O.gain > 0 ? (O.effRate * 100).toFixed(2) + '%' : '—', N.gain > 0 ? (N.effRate * 100).toFixed(2) + '%' : '—']
-    ]);
+    ]));
     h += '<table><tr><th>Particulars (₹)</th><th>Old law (pre-23.07.2024)</th><th>New law (post-23.07.2024)</th></tr>' +
       rows.map(function (r) { return '<tr' + (r[3] ? ' class="b"' : '') + '><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; }).join('') + '</table>';
     h += '<h3>Notes</h3><ul class="notes">' + R.warnings.map(function (w) { return '<li class="w">' + esc(w) + '</li>'; }).join('') +
@@ -167,7 +168,7 @@
       '\nTransfer: ' + dmy(R.input.transferDate) + ' | ' + R.yearLabel +
       '\nOld law (pre-23.07.2024) – tax on ' + R.term.abbr + ': Rs. ' + E.inr(R.old.cgTax) + ' – ' + R.old.status +
       '\nNew law (post-23.07.2024) – tax on ' + R.term.abbr + ': Rs. ' + E.inr(R.new.cgTax) + ' – ' + R.new.status +
-      '\nTax payable on ' + R.term.abbr + ': Rs. ' + E.inr(R.payableTax) + '\n' + R.verdict;
+      '\nTax payable on ' + R.term.abbr + ': Rs. ' + E.inr(R.payableTax) + (R.tds > 0 ? '\nLess TDS: Rs. ' + E.inr(R.tds) + ' → ' + (R.payableNet < 0 ? 'Refund due: Rs. ' + E.inr(-R.payableNet) : 'Net payable: Rs. ' + E.inr(R.payableNet)) : '') + '\n' + R.verdict;
   }
   function copySummary() {
     navigator.clipboard.writeText(summaryText()).then(function () { say('Summary copied — paste into WhatsApp or email.'); }, function () { say('Copy failed.', null, false); });
@@ -176,7 +177,7 @@
     var R = last, c = R.input.client;
     var body = 'Dear ' + (c.name || 'Sir/Madam') + ',\n\nPlease find attached a one-page summary of the capital gains computation on the transfer of your ' + R.assetLabel.toLowerCase() +
       (R.input.assetDesc ? ' (' + R.input.assetDesc + ')' : '') + ' on ' + dmy(R.input.transferDate) + ', comparing the tax under the provisions before and after 23 July 2024.\n\n' +
-      'Tax on ' + R.term.gains + ' – old provisions: Rs. ' + E.inr(R.old.cgTax) + '\nTax on ' + R.term.gains + ' – new provisions: Rs. ' + E.inr(R.new.cgTax) + '\n\n' + R.verdict +
+      'Tax on ' + R.term.gains + ' – old provisions: Rs. ' + E.inr(R.old.cgTax) + '\nTax on ' + R.term.gains + ' – new provisions: Rs. ' + E.inr(R.new.cgTax) + '\n\n' + R.verdict + (R.tds > 0 ? '\n\nAfter TDS of Rs. ' + E.inr(R.tds) + ' deducted by the buyer: ' + (R.payableNet < 0 ? 'refund due Rs. ' + E.inr(-R.payableNet) : 'net tax payable Rs. ' + E.inr(R.payableNet)) + '.' : '') +
       '\n\nThe computation is based on the details shared by you. Please review and let us know if any figure needs to be revised.\n\nRegards,\nCA Venkatesh\nPartner, S V T V P & Associates LLP';
     $('mailBox').innerHTML = '<div class="mail"><div class="grid"><div class="full"><label>To</label><input id="mTo" value="' + esc(c.email || '') + '"></div>' +
       '<div class="full"><label>Subject</label><input id="mSub" value="' + esc('Capital gains computation – ' + (c.name || 'Client') + ' – ' + R.yearLabel) + '"></div>' +
@@ -240,7 +241,7 @@
     $('cname').value = c.name || ''; $('cpan').value = c.pan || ''; $('cemail').value = c.email || ''; $('cref').value = c.ref || '';
     setSeg('status', I.status); setSeg('residency', I.residency); setSeg('slabRegime', I.slabRegime);
     $('age').value = I.age || 'below60'; $('applyShortfall').checked = !!I.applyShortfall;
-    ['otherIncome', 'consideration', 'sdv', 'transferExpenses', 'cost', 'fmv2001', 'sdv2001', 'fmv2018', 'used112A'].forEach(function (k) { $(k).value = I[k] ? I[k] : ''; });
+    ['otherIncome', 'consideration', 'sdv', 'transferExpenses', 'cost', 'fmv2001', 'sdv2001', 'fmv2018', 'used112A', 'tds'].forEach(function (k) { $(k).value = I[k] ? I[k] : ''; });
     $('asset').value = I.asset === 'land_building' ? 'land_building:' + (I.landKind || (I.residentialHouse ? 'res_house' : 'land')) : I.asset; $('assetDesc').value = I.assetDesc || '';
     $('acqDate').value = I.acqDate; $('transferDate').value = I.transferDate;
     $('imps').innerHTML = ''; (I.improvements || []).forEach(function (x) { addImp(String(x.fy), x.amount); });
